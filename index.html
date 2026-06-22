@@ -1,0 +1,171 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>DGBudget</title>
+    <style>
+        :root {
+            --bg-color: #121212;
+            --card-bg: #1e1e1e;
+            --text-color: #e0e0e0;
+            --accent-color: #03dac6;
+            --button-bg: #333333;
+        }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+            background-color: var(--bg-color);
+            color: var(--text-color);
+            margin: 0;
+            padding: 16px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+        }
+        .container {
+            width: 100%;
+            max-width: 400px;
+            display: flex;
+            flex-direction: column;
+            gap: 20px;
+        }
+        .card {
+            background-color: var(--card-bg);
+            padding: 20px;
+            border-radius: 12px;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.3);
+        }
+        h2 { margin: 0 0 12px 0; font-size: 1.2rem; color: #888; }
+        .big-number { font-size: 2.5rem; font-weight: bold; margin: 8px 0; }
+        .flex-row { display: flex; gap: 10px; align-items: center; }
+        input[type="number"] {
+            flex: 1;
+            background: #2a2a2a;
+            border: 1px solid #444;
+            color: #fff;
+            padding: 12px;
+            border-radius: 8px;
+            font-size: 1rem;
+        }
+        button {
+            background-color: var(--accent-color);
+            color: #000;
+            border: none;
+            padding: 12px 20px;
+            border-radius: 8px;
+            font-weight: bold;
+            font-size: 1rem;
+            cursor: pointer;
+        }
+        button.secondary {
+            background-color: var(--button-bg);
+            color: var(--text-color);
+        }
+        .status { font-size: 0.9rem; margin-top: 8px; color: #aaa; }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <div class="card">
+        <h2>Daily Target</h2>
+        <div class="flex-row">
+            <input type="number" id="targetInput" placeholder="Set target (e.g., 2000)">
+            <button onclick="saveTarget()">Save</button>
+        </div>
+    </div>
+
+    <div class="card">
+        <h2>Today's Total</h2>
+        <div class="big-number" id="todayTotal">0</div>
+        <div class="status" id="targetStatus">Target: Not set</div>
+        <div class="flex-row" style="margin-top: 15px;">
+            <input type="number" id="logInput" placeholder="Add value (e.g., 250)" inputmode="decimal">
+            <button onclick="addValue()">Add</button>
+        </div>
+    </div>
+
+    <div class="card" style="text-align: center;">
+        <button class="secondary" style="width: 100%;" onclick="exportCSV()">Export History (CSV)</button>
+    </div>
+</div>
+
+<script>
+    // Get local date string YYYY-MM-DD
+    function getTodayString() {
+        const d = new Date();
+        return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    }
+
+    // Load initial data
+    let history = JSON.parse(localStorage.getItem('tracker_history')) || {};
+    let globalTarget = localStorage.getItem('tracker_target') || "";
+    
+    const todayStr = getTodayString();
+    if (!history[todayStr]) {
+        history[todayStr] = { total: 0, target: globalTarget };
+    }
+
+    // Initialize UI
+    document.getElementById('targetInput').value = globalTarget;
+    updateUI();
+
+    function updateUI() {
+        const todayData = history[todayStr];
+        document.getElementById('todayTotal').innerText = todayData.total;
+        
+        if (todayData.target) {
+            const remaining = todayData.target - todayData.total;
+            document.getElementById('targetStatus').innerText = `Target: ${todayData.target} | Remaining: ${remaining}`;
+        } else {
+            document.getElementById('targetStatus').innerText = "Target: Not set";
+        }
+    }
+
+    function saveTarget() {
+        const val = document.getElementById('targetInput').value;
+        globalTarget = val;
+        localStorage.setItem('tracker_target', val);
+        
+        // Update today's target retroactively if changed today
+        history[todayStr].target = val;
+        localStorage.setItem('tracker_history', JSON.stringify(history));
+        updateUI();
+    }
+
+    function addValue() {
+        const input = document.getElementById('logInput');
+        const val = parseFloat(input.value);
+        if (isNaN(val)) return;
+
+        history[todayStr].total = parseFloat((history[todayStr].total + val).toFixed(2)); // avoid JS float math quirks
+        localStorage.setItem('tracker_history', JSON.stringify(history));
+        
+        input.value = '';
+        updateUI();
+    }
+
+    function exportCSV() {
+        let csvContent = "data:text/csv;charset=utf-8,Date,Target,Total\n";
+        
+        // Sort dates chronologically
+        const sortedDates = Object.keys(history).sort();
+        
+        sortedDates.forEach(date => {
+            const target = history[date].target || "";
+            const total = history[date].total;
+            csvContent += `${date},${target},${total}\n`;
+        });
+
+        const encodedUri = encodeURI(csvContent);
+        const link = document.createElement("a");
+        link.setAttribute("href", encodedUri);
+        link.setAttribute("download", `tracker_export_${todayStr}.csv`);
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+    }
+</script>
+
+</body>
+</html>
