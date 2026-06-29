@@ -3,7 +3,8 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>DGBudget</title>
+    <title>DG Budget</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
     <style>
         :root {
             --bg-color: #121212;
@@ -46,6 +47,8 @@
             padding: 12px;
             border-radius: 8px;
             font-size: 1rem;
+            width: 100%;
+            box-sizing: border-box;
         }
         button {
             background-color: var(--accent-color);
@@ -62,6 +65,11 @@
             color: var(--text-color);
         }
         .status { font-size: 0.9rem; margin-top: 8px; color: #aaa; }
+        .chart-container {
+            position: relative;
+            height: 220px;
+            width: 100%;
+        }
     </style>
 </head>
 <body>
@@ -82,6 +90,13 @@
         <div class="flex-row" style="margin-top: 15px;">
             <input type="number" id="logInput" placeholder="Add value (e.g., 250)" inputmode="decimal">
             <button onclick="addValue()">Add</button>
+        </div>
+    </div>
+
+    <div class="card">
+        <h2>Last 7 Days Utilization</h2>
+        <div class="chart-container">
+            <canvas id="historyChart"></canvas>
         </div>
     </div>
 
@@ -106,9 +121,13 @@
         history[todayStr] = { total: 0, target: globalTarget };
     }
 
-    // Initialize UI
+    // Initialize Chart variable
+    let budgetChart = null;
+
+    // Initialize UI and Chart
     document.getElementById('targetInput').value = globalTarget;
     updateUI();
+    renderChart();
 
     function updateUI() {
         const todayData = history[todayStr];
@@ -127,10 +146,10 @@
         globalTarget = val;
         localStorage.setItem('tracker_target', val);
         
-        // Update today's target retroactively if changed today
         history[todayStr].target = val;
         localStorage.setItem('tracker_history', JSON.stringify(history));
         updateUI();
+        renderChart();
     }
 
     function addValue() {
@@ -138,17 +157,89 @@
         const val = parseFloat(input.value);
         if (isNaN(val)) return;
 
-        history[todayStr].total = parseFloat((history[todayStr].total + val).toFixed(2)); // avoid JS float math quirks
+        history[todayStr].total = parseFloat((history[todayStr].total + val).toFixed(2));
         localStorage.setItem('tracker_history', JSON.stringify(history));
         
         input.value = '';
         updateUI();
+        renderChart();
+    }
+
+    function renderChart() {
+        const labels = [];
+        const totals = [];
+        const targets = [];
+
+        // Generate the last 7 days keys dynamically (including today)
+        for (let i = 6; i >= 0; i--) {
+            const d = new Date();
+            d.setDate(d.getDate() - i);
+            const dateStr = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+            
+            // Format label as MM/DD for clean presentation
+            labels.push(`${String(d.getMonth() + 1).padStart(2, '0')}/${String(d.getDate()).padStart(2, '0')}`);
+            
+            // Fetch data if it exists, otherwise default to 0
+            const dayData = history[dateStr] || { total: 0, target: globalTarget || 0 };
+            totals.push(dayData.total);
+            targets.push(Number(dayData.target) || 0);
+        }
+
+        const ctx = document.getElementById('historyChart').getContext('2d');
+        
+        // If chart already exists, destroy it before recreating to avoid memory leaks/overlap visual glitches
+        if (budgetChart) {
+            budgetChart.destroy();
+        }
+
+        budgetChart = new Chart(ctx, {
+            type: 'bar',
+            data: {
+                labels: labels,
+                datasets: [
+                    {
+                        label: 'Logged Total',
+                        data: totals,
+                        backgroundColor: '#03dac6',
+                        borderRadius: 4
+                    },
+                    {
+                        label: 'Daily Target',
+                        data: targets,
+                        backgroundColor: 'rgba(255, 255, 255, 0.1)',
+                        borderColor: 'rgba(255, 255, 255, 0.3)',
+                        borderWidth: 1,
+                        borderRadius: 4,
+                        type: 'bar' // Keeps both datasets cleanly represented on a shared baseline
+                    }
+                ]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                plugins: {
+                    legend: {
+                        display: true,
+                        labels: { color: '#e0e0e0', font: { size: 10 } }
+                    }
+                },
+                scales: {
+                    x: {
+                        grid: { display: false },
+                        ticks: { color: '#aaa', font: { size: 10 } }
+                    },
+                    y: {
+                        beginAtZero: true,
+                        grid: { color: 'rgba(255, 255, 255, 0.1)' },
+                        ticks: { color: '#aaa', font: { size: 10 } }
+                    }
+                }
+            }
+        });
     }
 
     function exportCSV() {
         let csvContent = "data:text/csv;charset=utf-8,Date,Target,Total\n";
-        
-        // Sort dates chronologically
         const sortedDates = Object.keys(history).sort();
         
         sortedDates.forEach(date => {
